@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12"]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install package and dev tools
+        run: uv sync --extra dev
+
+      - name: Lint with ruff
+        run: uv run --no-sync ruff check src tests
+
+      - name: Check formatting with ruff
+        run: uv run --no-sync ruff format --check src tests
+
+      - name: Type check with mypy
+        run: uv run --no-sync mypy src
+
+      - name: Run offline tests
+        run: uv run --no-sync pytest -v
+
+      - name: Offline CLI smoke checks
+        run: |
+          uv run --no-sync lora-assemble adapters --json
+          uv run --no-sync lora-assemble generate "Write a Python factorial function" --adapter predibase/magicoder --mock --json
