@@ -1,57 +1,22 @@
-# 🔧 LoRA Assemble
+# LoRA Assemble
 
-![Python](https://img.shields.io/badge/Python-3.8%2B-blue?style=for-the-badge&logo=python&logoColor=white)
-![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Transformers-yellow?style=for-the-badge&logo=huggingface&logoColor=black)
-![PEFT](https://img.shields.io/badge/PEFT-LoRA-green?style=for-the-badge)
-![Gradio](https://img.shields.io/badge/Gradio-UI-orange?style=for-the-badge&logo=gradio&logoColor=white)
-
-A Gradio-based application that lets you select from **11 specialized LoRA adapters** for **Mistral-7B** and generate task-specific responses with pre-cached models for faster inference.
-
----
-
-## 🖼️ App Demo Screenshot
+Hot-swap **11 specialized Predibase LoRA adapters** on **`mistralai/Mistral-7B-v0.1`** via a typed Python engine, unified CLI, and optional Gradio web UI.
 
 ![App Demo Interface](demo.png)
 
----
+## Features
 
-## ✨ Features
+- **11 Specialized LoRA Adapters:** Summarization, NER, code generation, SQL generation, customer support, toxicity detection, and more.
+- **Clean Multi-Adapter Hot-Swapping:** Uses PEFT `load_adapter` + `set_adapter` behind a thread-safe `LoRAEngine` without reloading or re-wrapping the base model.
+- **Unified Local Cache:** `prefetch` and model/adapter loaders share the same `cache_dir` (`~/.cache/lora_assemble/` by default) so weights are never downloaded twice.
+- **Hardware-Aware Loading:** Uses 4-bit NF4 quantization (`bitsandbytes`) automatically when CUDA is available, and falls back cleanly to MPS or CPU.
+- **Exact Token-Offset Decoding:** Slices generated tokens directly after the prompt length rather than relying on fragile string prefix stripping.
+- **Modular Extras & Offline Mode:** Core package + CLI + `--mock` mode run with zero heavy ML dependencies installed.
 
-* **11 Specialized Adapters:** Choose from adapters trained for summarization, coding, NER, SQL generation, and more.
-* **Pre-cached Models:** Base model and all adapters are downloaded at startup for instant inference.
-* **4-bit Quantization:** Uses bitsandbytes NF4 quantization for memory-efficient inference.
-* **Auto GPU Detection:** Automatically uses CUDA if available, falls back to CPU.
-* **Generation Controls:** Adjust temperature and max tokens for fine-tuned outputs.
-* **No API Keys:** Runs fully offline after model download.
-
----
-
-## 🧱 Architecture Overview
-
-```
-User Prompt
-     ↓
-Adapter Selection (Dropdown)
-     ↓
-Base Model (Mistral-7B-v0.1)
-     ↓
-LoRA Adapter (PEFT)
-     ↓
-4-bit Quantization (bitsandbytes)
-     ↓
-Text Generation
-     ↓
-Response Output
-```
-
-This follows a **parameter-efficient fine-tuning (PEFT)** approach, allowing rapid adapter switching without reloading the base model.
-
----
-
-## 🎛️ Available Adapters
+## Available Adapters
 
 | Adapter | Use Case |
-|---------|----------|
+| :--- | :--- |
 | `predibase/cnn` | News summarization (CNN/DailyMail style) |
 | `predibase/conllpp` | Named Entity Recognition |
 | `predibase/magicoder` | Code generation |
@@ -64,88 +29,69 @@ This follows a **parameter-efficient fine-tuning (PEFT)** approach, allowing rap
 | `predibase/jigsaw` | Toxicity detection |
 | `predibase/drop_explained` | Reading comprehension |
 
----
+## Installation
 
-## 🛠️ Tech Stack
-
-* **UI:** Gradio 4.x
-* **Base Model:** `mistralai/Mistral-7B-v0.1`
-* **Adapter Framework:** PEFT (Parameter-Efficient Fine-Tuning)
-* **Quantization:** bitsandbytes (4-bit NF4)
-* **Backend:** PyTorch + Transformers + Accelerate
-* **Adapters by:** [Predibase](https://huggingface.co/predibase)
-
----
-
-## 📦 Installation
-
-### 1. Clone the Repository
+Requires Python 3.10+.
 
 ```bash
-git clone https://github.com/arman1o1/lora-assemble.git
-cd lora-assemble
+# Core package + CLI (lightweight, supports --mock offline mode)
+uv venv && uv pip install -e .
+
+# Live local inference (PyTorch + Transformers + PEFT + Accelerate + Hugging Face Hub)
+uv pip install -e ".[ml]"
+
+# Optional 4-bit CUDA quantization + Gradio UI
+uv pip install -e ".[all]"
+
+# Development tools (pytest, ruff, mypy)
+uv pip install -e ".[dev]"
 ```
 
-### 2. Install Dependencies
+Standard `pip` works the same way (`pip install -e ".[all]"`).
 
-It is recommended to use a virtual environment.
+## Usage
+
+### CLI
 
 ```bash
-pip install -r requirements.txt
+# List all 11 supported adapters
+lora-assemble adapters
+
+# Optionally pre-download base model and selected adapters to ~/.cache/lora_assemble
+lora-assemble prefetch --adapters predibase/magicoder,predibase/wikisql
+
+# Generate text (pass --mock to test offline without downloading weights)
+lora-assemble generate "Write a Python function to compute factorial." --adapter predibase/magicoder --mock
+
+# Launch the Gradio web UI (requires `pip install -e ".[ui]"`)
+lora-assemble ui --host 127.0.0.1 --port 7860
 ```
 
----
+### Python API
 
-## ▶️ Usage
+```python
+from lora_assemble import GenerationParams, LoRAEngine
 
-Run the application locally:
+engine = LoRAEngine()
+result = engine.generate(
+    "Convert to SQL: Show all customers from New York with orders over $100",
+    adapter_id="predibase/wikisql",
+    params=GenerationParams(temperature=0.2, max_new_tokens=128),
+)
+print(result.text)
+```
+
+## Development & Verification
 
 ```bash
-python app.py
+ruff check src tests
+ruff format --check src tests
+mypy src
+pytest
 ```
 
-On first run, the base model and all 11 adapters will be pre-downloaded (may take several minutes depending on your connection).
+## License & Credits
 
-Once ready, Gradio will display a local URL:
-
-```text
-Running on local URL: http://127.0.0.1:7860
-```
-
-Open the link in your browser to start generating responses with different LoRA adapters.
-
----
-
-## ⚙️ Technical Details
-
-* **Model Loading:** Base model loaded once with 4-bit quantization, adapters hot-swapped via PEFT
-* **Caching Strategy:** Models pre-downloaded at startup to `~/.cache/lora_assemble/`
-* **Memory Management:** Automatic GPU memory clearing when switching adapters
-* **Device Detection:** Automatic CUDA/CPU detection via `device_map="auto"`
-* **Generation Settings:** Configurable temperature (0.1-2.0) and max tokens (50-500)
-
----
-
-## 🧪 Limitations
-
-* **Hardware Requirements:** ~8GB+ VRAM for GPU, or significant RAM for CPU inference
-* **CPU Inference:** Slower (30-60+ seconds per response)
-* **First Startup:** Extended download time for ~15GB+ of model weights
-
----
-
-## 📄 License
-
-The code in this repository is licensed under the **MIT License**.
-
-Model licenses:
-
-* [`mistralai/Mistral-7B-v0.1`](https://huggingface.co/mistralai/Mistral-7B-v0.1) – Apache 2.0
-* [Predibase Adapters](https://huggingface.co/predibase) – Check individual adapter licenses
-
----
-
-## 🙏 Credits
-
-* **Base Model:** [Mistral AI](https://mistral.ai/)
-* **LoRA Adapters:** [Predibase](https://huggingface.co/predibase)
+- **Repository Code:** MIT License – see [LICENSE](LICENSE).
+- **Base Model:** [`mistralai/Mistral-7B-v0.1`](https://huggingface.co/mistralai/Mistral-7B-v0.1) (Mistral AI, Apache 2.0).
+- **LoRA Adapters:** [Predibase](https://huggingface.co/predibase) (check individual adapter licenses).
